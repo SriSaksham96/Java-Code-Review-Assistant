@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Code Review</title>
+    <style>
+        :root {
+            --bg: #f4f7f2;
+            --panel: #ffffff;
+            --ink: #1d2a24;
+            --muted: #68776f;
+            --line: #dbe4dd;
+            --green: #2f9e63;
+            --orange: #d9822b;
+            --red: #d14343;
+            --accent: #256d7b;
+            --accent-dark: #174f5b;
+            --shadow: 0 18px 50px rgba(30, 48, 40, 0.14);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            color: var(--ink);
+            font-family: "Trebuchet MS", "Gill Sans", sans-serif;
+            background:
+                    radial-gradient(circle at top left, rgba(47, 158, 99, 0.18), transparent 34rem),
+                    linear-gradient(135deg, #f4f7f2 0%, #eef4f7 52%, #f8f4ed 100%);
+        }
+
+        .page {
+            width: min(1100px, calc(100% - 32px));
+            margin: 0 auto;
+            padding: 48px 0;
+        }
+
+        .hero {
+            display: grid;
+            gap: 12px;
+            margin-bottom: 28px;
+            text-align: center;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: clamp(2rem, 4vw, 4rem);
+            line-height: 1;
+            letter-spacing: 0;
+        }
+
+        .hero p {
+            margin: 0 auto;
+            max-width: 620px;
+            color: var(--muted);
+            font-size: 1.05rem;
+        }
+
+        .panel {
+            background: rgba(255, 255, 255, 0.88);
+            border: 1px solid rgba(219, 228, 221, 0.9);
+            border-radius: 22px;
+            box-shadow: var(--shadow);
+            backdrop-filter: blur(14px);
+        }
+
+        .upload-panel {
+            padding: 24px;
+        }
+
+        .drop-zone {
+            display: grid;
+            place-items: center;
+            min-height: 220px;
+            padding: 28px;
+            border: 2px dashed #a8b8ae;
+            border-radius: 18px;
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(244, 247, 242, 0.78));
+            text-align: center;
+            transition: border-color 180ms ease, transform 180ms ease, background 180ms ease;
+        }
+
+        .drop-zone.dragover {
+            border-color: var(--accent);
+            background: rgba(37, 109, 123, 0.08);
+            transform: translateY(-2px);
+        }
+
+        .upload-mark {
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 14px;
+            border-radius: 18px;
+            background: linear-gradient(135deg, var(--accent), var(--green));
+            box-shadow: 0 12px 24px rgba(37, 109, 123, 0.24);
+            position: relative;
+        }
+
+        .upload-mark::before,
+        .upload-mark::after {
+            content: "";
+            position: absolute;
+            left: 50%;
+            background: #ffffff;
+            transform: translateX(-50%);
+        }
+
+        .upload-mark::before {
+            top: 18px;
+            width: 6px;
+            height: 28px;
+            border-radius: 999px;
+        }
+
+        .upload-mark::after {
+            top: 17px;
+            width: 22px;
+            height: 22px;
+            border-top: 6px solid #ffffff;
+            border-left: 6px solid #ffffff;
+            background: transparent;
+            transform: translateX(-50%) rotate(45deg);
+        }
+
+        .drop-zone h2 {
+            margin: 0 0 8px;
+            font-size: 1.45rem;
+        }
+
+        .drop-zone p {
+            margin: 0 0 18px;
+            color: var(--muted);
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 18px;
+        }
+
+        button,
+        .picker {
+            border: 0;
+            border-radius: 999px;
+            padding: 12px 18px;
+            color: #ffffff;
+            background: var(--accent);
+            font: inherit;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 160ms ease, background 160ms ease, opacity 160ms ease;
+        }
+
+        button:hover,
+        .picker:hover {
+            background: var(--accent-dark);
+            transform: translateY(-1px);
+        }
+
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.45;
+            transform: none;
+        }
+
+        .selected-file {
+            min-height: 24px;
+            margin-top: 16px;
+            color: var(--accent-dark);
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .spinner {
+            display: none;
+            width: 16px;
+            height: 16px;
+            margin-right: 8px;
+            border: 2px solid rgba(255, 255, 255, 0.45);
+            border-top-color: #ffffff;
+            border-radius: 50%;
+            animation: spin 800ms linear infinite;
+            vertical-align: -3px;
+        }
+
+        .loading .spinner {
+            display: inline-block;
+        }
+
+        .message {
+            display: none;
+            margin-top: 18px;
+            padding: 14px 16px;
+            border-radius: 14px;
+            color: #7c1d1d;
+            background: #ffe8e8;
+            border: 1px solid #ffc9c9;
+        }
+
+        .results {
+            display: none;
+            margin-top: 26px;
+            animation: reveal 420ms ease both;
+        }
+
+        .results.show {
+            display: block;
+        }
+
+        .results-grid {
+            display: grid;
+            grid-template-columns: 280px 1fr;
+            gap: 22px;
+            padding: 24px;
+        }
+
+        .score-wrap {
+            display: grid;
+            place-items: center;
+            gap: 16px;
+            align-content: center;
+            min-height: 260px;
+        }
+
+        .score-ring {
+            width: 180px;
+            aspect-ratio: 1;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background: conic-gradient(var(--score-color) calc(var(--score-percent) * 1%), #e6ece8 0);
+            box-shadow: inset 0 0 0 1px rgba(30, 48, 40, 0.06);
+            transition: background 600ms ease;
+        }
+
+        .score-ring::before {
+            content: "";
+            position: absolute;
+        }
+
+        .score-inner {
+            width: 132px;
+            aspect-ratio: 1;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background: var(--panel);
+            box-shadow: inset 0 0 18px rgba(30, 48, 40, 0.08);
+        }
+
+        .score-value {
+            font-size: 2.5rem;
+            font-weight: 800;
+        }
+
+        .score-label {
+            color: var(--muted);
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .section-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            margin: 0 0 14px;
+        }
+
+        .section-title h2 {
+            margin: 0;
+            font-size: 1.2rem;
+        }
+
+        .suggestions {
+            display: grid;
+            gap: 10px;
+            margin-bottom: 22px;
+        }
+
+        .ai-insight {
+            display: grid;
+            gap: 8px;
+            margin: 0 0 24px;
+            padding: 18px;
+            border: 1px solid #c8dfdf;
+            border-radius: 16px;
+            background: #f3fbfa;
+            box-shadow: var(--shadow-sm);
+            animation: insightFadeIn 420ms ease both;
+        }
+
+        .ai-insight h2 {
+            margin: 0;
+            color: var(--ink);
+            font-size: 1rem;
+            font-weight: 800;
+        }
+
+        .ai-insight p {
+            margin: 0;
+            color: #22545b;
+            font-size: 0.95rem;
+            line-height: 1.6;
+        }
+
+        .suggestion-card {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 13px 14px;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.72);
+            transition: transform 160ms ease, box-shadow 160ms ease;
+        }
+
+        .suggestion-card:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 10px 24px rgba(30, 48, 40, 0.09);
+        }
+
+        .indicator {
+            flex: 0 0 12px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 0 5px rgba(37, 109, 123, 0.12);
+        }
+
+        .filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .filter-button {
+            padding: 8px 12px;
+            color: var(--accent-dark);
+            background: #e8f1ef;
+            font-size: 0.9rem;
+        }
+
+        .filter-button.active {
+            color: #ffffff;
+            background: var(--accent);
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.7);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 560px;
+        }
+
+        th,
+        td {
+            padding: 14px 16px;
+            text-align: left;
+            border-bottom: 1px solid var(--line);
+        }
+
+        th {
+            color: var(--muted);
+            font-size: 0.78rem;
+            letter-spacing: 0;
+            text-transform: uppercase;
+            background: rgba(244, 247, 242, 0.8);
+        }
+
+        tr {
+            transition: background 140ms ease;
+        }
+
+        tbody tr:hover {
+            background: rgba(37, 109, 123, 0.07);
+        }
+
+        tbody tr:last-child td {
+            border-bottom: 0;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 10px;
+            border-radius: 999px;
+            font-weight: 800;
+            font-size: 0.82rem;
+        }
+
+        .badge::before {
+            content: "";
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        .badge.warning {
+            color: #94540c;
+            background: #fff2db;
+        }
+
+        .badge.error {
+            color: #a12727;
+            background: #ffe4e4;
+        }
+
+        .empty {
+            color: var(--muted);
+            text-align: center;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        @keyframes reveal {
+            from {
+                opacity: 0;
+                transform: translateY(16px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes insightFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @media (max-width: 760px) {
+            .page {
+                width: min(100% - 20px, 1100px);
+                padding: 28px 0;
+            }
+
+            .upload-panel,
+            .results-grid {
+                padding: 16px;
+            }
+
+            .results-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .score-wrap {
+                min-height: auto;
+            }
+
+            .score-ring {
+                width: 150px;
+            }
+
+            .score-inner {
+                width: 110px;
+            }
+
+            .section-title {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <header class="hero">
+            <h1>Java Code Review</h1>
+            <p>Upload a Java file and review Checkstyle findings with score, suggestions, and issue filtering.</p>
+        </header>
+
+        <section class="panel upload-panel">
+            <div class="drop-zone" id="dropZone">
+                <div>
+                    <div class="upload-mark" aria-hidden="true"></div>
+                    <h2>Drop your .java file here</h2>
+                    <p>or choose a file from your computer</p>
+                    <label class="picker" for="fileInput">Choose File</label>
+                    <input class="file-input" id="fileInput" type="file" accept=".java">
+                </div>
+            </div>
+
+            <div class="selected-file" id="selectedFile">No file selected</div>
+
+            <div class="actions">
+                <button id="reviewButton" disabled>
+                    <span class="spinner" aria-hidden="true"></span>
+                    <span id="reviewButtonText">Review File</span>
+                </button>
+            </div>
+
+            <div class="message" id="errorMessage"></div>
+        </section>
+
+        <section class="panel results" id="results">
+            <div class="results-grid">
+                <aside class="score-wrap">
+                    <div class="score-ring" id="scoreRing">
+                        <div class="score-inner">
+                            <div class="score-value" id="scoreValue">0</div>
+                        </div>
+                    </div>
+                    <div class="score-label" id="scoreLabel">Score</div>
+                </aside>
+
+                <div>
+                    <div class="section-title">
+                        <h2>Suggestions</h2>
+                    </div>
+                    <div class="suggestions" id="suggestions"></div>
+
+                    <section class="ai-insight" id="aiInsight" aria-live="polite">
+                        <h2>AI Insight</h2>
+                        <p id="aiInsightText">No major issues found. Code quality is good.</p>
+                    </section>
+
+                    <div class="section-title">
+                        <h2>Issues</h2>
+                        <div class="filters" id="filters">
+                            <button class="filter-button active" data-filter="all">All</button>
+                            <button class="filter-button" data-filter="warning">Warnings</button>
+                            <button class="filter-button" data-filter="error">Errors</button>
+                        </div>
+                    </div>
+
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Line</th>
+                                    <th>Type</th>
+                                    <th>Message</th>
+                                </tr>
+                            </thead>
+                            <tbody id="issuesBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const apiUrl = "http://localhost:8080/api/upload";
+        const dropZone = document.getElementById("dropZone");
+        const fileInput = document.getElementById("fileInput");
+        const selectedFile = document.getElementById("selectedFile");
+        const reviewButton = document.getElementById("reviewButton");
+        const reviewButtonText = document.getElementById("reviewButtonText");
+        const errorMessage = document.getElementById("errorMessage");
+        const results = document.getElementById("results");
+        const scoreRing = document.getElementById("scoreRing");
+        const scoreValue = document.getElementById("scoreValue");
+        const scoreLabel = document.getElementById("scoreLabel");
+        const suggestions = document.getElementById("suggestions");
+        const aiInsight = document.getElementById("aiInsight");
+        const aiInsightText = document.getElementById("aiInsightText");
+        const issuesBody = document.getElementById("issuesBody");
+        const filters = document.getElementById("filters");
+
+        let selectedJavaFile = null;
+        let allIssues = [];
+        let activeFilter = "all";
+
+        dropZone.addEventListener("dragover", (event) => {
+            event.preventDefault();
+            dropZone.classList.add("dragover");
+        });
+
+        dropZone.addEventListener("dragleave", () => {
+            dropZone.classList.remove("dragover");
+        });
+
+        dropZone.addEventListener("drop", (event) => {
+            event.preventDefault();
+            dropZone.classList.remove("dragover");
+            setSelectedFile(event.dataTransfer.files[0]);
+        });
+
+        fileInput.addEventListener("change", () => {
+            setSelectedFile(fileInput.files[0]);
+        });
+
+        reviewButton.addEventListener("click", async () => {
+            if (!selectedJavaFile) {
+                return;
+            }
+
+            setLoading(true);
+            hideError();
+
+            const formData = new FormData();
+            formData.append("file", selectedJavaFile);
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: "POST",
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    throw new Error("Review failed. Please try again.");
+                }
+
+                const data = await response.json();
+                renderResults(data);
+            } catch (error) {
+                showError(error.message || "Unable to reach the review API.");
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        filters.addEventListener("click", (event) => {
+            const button = event.target.closest("button");
+
+            if (!button) {
+                return;
+            }
+
+            activeFilter = button.dataset.filter;
+            document.querySelectorAll(".filter-button").forEach((filterButton) => {
+                filterButton.classList.toggle("active", filterButton === button);
+            });
+            renderIssues();
+        });
+
+        function setSelectedFile(file) {
+            if (!file) {
+                return;
+            }
+
+            selectedJavaFile = file;
+            selectedFile.textContent = file.name;
+            reviewButton.disabled = false;
+            hideError();
+        }
+
+        function setLoading(isLoading) {
+            reviewButton.classList.toggle("loading", isLoading);
+            reviewButton.disabled = isLoading || !selectedJavaFile;
+            reviewButtonText.textContent = isLoading ? "Reviewing..." : "Review File";
+        }
+
+        function renderResults(data) {
+            allIssues = [...(data.issues || [])].sort((a, b) => Number(a.line) - Number(b.line));
+            activeFilter = "all";
+
+            document.querySelectorAll(".filter-button").forEach((button) => {
+                button.classList.toggle("active", button.dataset.filter === "all");
+            });
+
+            renderScore(Number(data.score || 0));
+            renderSuggestions(data.suggestions || []);
+            renderAIInsight(allIssues);
+            renderIssues();
+            results.classList.add("show");
+        }
+
+        function renderScore(score) {
+            const clampedScore = Math.max(0, Math.min(score, 10));
+            const percent = clampedScore * 10;
+            const color = score >= 8 ? "var(--green)" : score >= 5 ? "var(--orange)" : "var(--red)";
+
+            scoreRing.style.setProperty("--score-percent", percent);
+            scoreRing.style.setProperty("--score-color", color);
+            scoreValue.textContent = Number.isInteger(score) ? score : score.toFixed(1);
+            scoreLabel.textContent = score >= 8 ? "Strong score" : score >= 5 ? "Needs cleanup" : "Needs attention";
+        }
+
+        function renderSuggestions(items) {
+            suggestions.innerHTML = "";
+
+            if (items.length === 0) {
+                suggestions.innerHTML = '<div class="suggestion-card"><span class="indicator"></span><span>No suggestions yet.</span></div>';
+                return;
+            }
+
+            items.forEach((item) => {
+                const card = document.createElement("div");
+                card.className = "suggestion-card";
+                card.innerHTML = '<span class="indicator"></span><span></span>';
+                card.querySelector("span:last-child").textContent = item;
+                suggestions.appendChild(card);
+            });
+        }
+
+        function renderAIInsight(issues) {
+            if (issues.length === 0) {
+                aiInsightText.textContent = "No major issues found. Code quality is good.";
+                restartInsightAnimation();
+                return;
+            }
+
+            const counts = countInsightCategories(issues);
+            const dominantCategory = getDominantInsightCategory(counts);
+
+            if (dominantCategory === "javadoc") {
+                aiInsightText.textContent = "Documentation is missing in several places. Adding comments will improve readability.";
+                restartInsightAnimation();
+                return;
+            }
+
+            if (dominantCategory === "indentation" || dominantCategory === "whitespace") {
+                const formattingDetails = [];
+
+                if (counts.indentation > 0) {
+                    formattingDetails.push("indentation");
+                }
+
+                if (counts.whitespace > 0) {
+                    formattingDetails.push("whitespace");
+                }
+
+                const detailText = formattingDetails.length > 0
+                    ? `, especially ${formattingDetails.join(" and ")}`
+                    : "";
+
+                aiInsightText.textContent = `Most issues are related to formatting${detailText}. Improving formatting will significantly improve code quality.`;
+                restartInsightAnimation();
+                return;
+            }
+
+            aiInsightText.textContent = "Review the highlighted issues to improve code consistency and maintainability.";
+            restartInsightAnimation();
+        }
+
+        function countInsightCategories(issues) {
+            return issues.reduce((counts, issue) => {
+                const issueText = `${issue.type || ""} ${issue.message || ""}`.toLowerCase();
+
+                if (issueText.includes("indentation")) {
+                    counts.indentation += 1;
+                }
+
+                if (issueText.includes("whitespace")) {
+                    counts.whitespace += 1;
+                }
+
+                if (issueText.includes("javadoc")) {
+                    counts.javadoc += 1;
+                }
+
+                return counts;
+            }, {
+                indentation: 0,
+                whitespace: 0,
+                javadoc: 0
+            });
+        }
+
+        function getDominantInsightCategory(counts) {
+            return Object.entries(counts).reduce((dominant, current) => {
+                return current[1] > dominant[1] ? current : dominant;
+            }, ["none", 0])[0];
+        }
+
+        function restartInsightAnimation() {
+            aiInsight.style.animation = "none";
+            void aiInsight.offsetHeight;
+            aiInsight.style.animation = "";
+        }
+
+        function renderIssues() {
+            const visibleIssues = allIssues.filter((issue) => {
+                const type = normalizeType(issue.type);
+                return activeFilter === "all" || type === activeFilter;
+            });
+
+            issuesBody.innerHTML = "";
+
+            if (visibleIssues.length === 0) {
+                issuesBody.innerHTML = '<tr><td class="empty" colspan="3">No issues found.</td></tr>';
+                return;
+            }
+
+            visibleIssues.forEach((issue) => {
+                const type = normalizeType(issue.type);
+                const row = document.createElement("tr");
+
+                row.innerHTML = `
+                    <td>${escapeHtml(String(issue.line))}</td>
+                    <td><span class="badge ${type}">${escapeHtml(formatType(issue.type))}</span></td>
+                    <td>${escapeHtml(issue.message || "")}</td>
+                `;
+
+                issuesBody.appendChild(row);
+            });
+        }
+
+        function normalizeType(type) {
+            return String(type).toLowerCase().includes("error") ? "error" : "warning";
+        }
+
+        function formatType(type) {
+            return normalizeType(type) === "error" ? "Error" : "Warning";
+        }
+
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorMessage.style.display = "block";
+        }
+
+        function hideError() {
+            errorMessage.textContent = "";
+            errorMessage.style.display = "none";
+        }
+
+        function escapeHtml(value) {
+            const element = document.createElement("div");
+            element.textContent = value;
+            return element.innerHTML;
+        }
+    </script>
+</body>
+</html>
